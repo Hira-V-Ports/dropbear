@@ -23,6 +23,8 @@
 // without it a connection logs nothing (its stdout and stderr are the connection's).
 #include "libu.hpp"
 #include "ucfg.hpp"
+
+extern char g_shell[128];                                       // session.cpp: the shell a session starts
 #include "../posix/hv_posix.hpp"
 extern "C" {
 #include <string.h>
@@ -141,6 +143,7 @@ int session(const Args& args) {
         if (rel) strncat(path, v, sizeof path - ::strlen(path) - 1);
         g_log_fd = u::open(ustr(path), usys::OPEN_WRONLY | usys::OPEN_CREAT | usys::OPEN_APPEND);
     }
+    if (cfg.get("shell", v, sizeof v) && v[0]) { strncpy(g_shell, v, sizeof g_shell - 1); g_shell[sizeof g_shell - 1] = 0; }
     hv::set_log(&log_to_file);
     hv::stdio_start(true);
 

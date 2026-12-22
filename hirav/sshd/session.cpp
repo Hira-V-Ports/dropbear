@@ -18,6 +18,9 @@ extern "C" {
 
 using namespace u;
 
+// the shell to start, app.cfg's `shell =` (sshd.cpp sets it); empty: /net/apps, then /sd/apps
+char g_shell[128];
+
 namespace {
 
 enum Pin : u32 { kStdin = 0, kStdout = 1, kStderr = 2, kControl = 3, kPins = 4 };
@@ -91,11 +94,12 @@ public:
         }
         if (node_.handle() <= 0) { *why = "no stream-graph node for the session"; return -1; }
         ustr sh;
-        for (const char* p : { "/net/apps/Shell.app", "/sd/apps/Shell.app" }) {
+        const char* const where[] = { g_shell, "/net/apps/Shell.app", "/sd/apps/Shell.app" };
+        for (const char* p : where) {
             usys::Stat st{};
-            if (u::stat(ustr(p), &st) == 0) { sh = ustr(p); break; }
+            if (p && p[0] && u::stat(ustr(p), &st) == 0) { sh = ustr(p); break; }
         }
-        if (!sh.size_bytes()) { *why = "no Shell.app in /net/apps or /sd/apps"; return -1; }
+        if (!sh.size_bytes()) { *why = "no Shell.app (app.cfg's shell, /net/apps, /sd/apps)"; return -1; }
         ustr args[2];
         u32 nargs = 0;
         if (cmd) { args[0] = ustr("-c"); args[1] = ustr(cmd); nargs = 2; }
