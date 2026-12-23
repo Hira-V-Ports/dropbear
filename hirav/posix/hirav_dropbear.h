@@ -19,6 +19,7 @@ int fsync(int fd);
 int isatty(int fd);
 int setsid(void);
 int gethostname(char *name, size_t len);
+char *getpass(const char *prompt);       /* SSH.app's, hirav/ssh/ssh.cpp: the terminal not echoing */
 #ifdef __cplusplus
 }
 #endif

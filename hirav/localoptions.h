@@ -14,8 +14,12 @@
  *                  aes128-ctr, aes256-ctr
  *   MAC            hmac-sha2-256 (with aes*-ctr; the AEADs carry their own)
  *
- * Hira-V has no user accounts or passwords: public keys only. No forwarding
- * (TCP, agent, X11), no compression, no PAM, no utmp, no sftp-server: not yet.
+ * The server: Hira-V has no user accounts or passwords, so public keys only. The
+ * client (ssh.app) logs in to other machines, most of which offer passwords too:
+ * its keys first (/config/ssh/id_ed25519, id_ecdsa, id_rsa), then
+ * keyboard-interactive and password, typed at a prompt the terminal does not echo
+ * (getpass: hirav/ssh/ssh.cpp). No forwarding (TCP, agent, X11), no compression,
+ * no PAM, no utmp, no sftp-server: not yet.
  */
 #ifndef HIRAV_DROPBEAR_LOCALOPTIONS_H
 #define HIRAV_DROPBEAR_LOCALOPTIONS_H
@@ -46,8 +50,10 @@
 #define DROPBEAR_SFTPSERVER 0
 #define DROPBEAR_SVR_PASSWORD_AUTH 0
 #define DROPBEAR_SVR_PAM_AUTH 0
-#define DROPBEAR_CLI_PASSWORD_AUTH 0
+#define DROPBEAR_CLI_PASSWORD_AUTH 1     /* and keyboard-interactive with it (sysoptions.h) */
+#ifndef DROPBEAR_USE_PASSWORD_ENV   /* the password from $DROPBEAR_PASSWORD: the host tests only (ssh.mk sets 1) */
 #define DROPBEAR_USE_PASSWORD_ENV 0
+#endif
 #define DROPBEAR_SK_KEYS 0
 #define DROPBEAR_SVR_PUBKEY_AUTH 1
 #define DROPBEAR_SVR_PUBKEY_OPTIONS 1
