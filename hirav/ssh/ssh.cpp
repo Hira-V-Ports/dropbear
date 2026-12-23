@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 //
-// hirav/ssh/ssh.cpp -- SSH.app (`ssh`): Dropbear's SSH client (dbclient) on Hira-V,
+// hirav/ssh/ssh.cpp -- ssh.app (`ssh`): Dropbear's SSH client (dbclient) on Hira-V,
 // from Navigator's shell or Shell.app.
 //
 //   ssh [OPTIONS] [USER@]HOST [COMMAND]   Dropbear's dbclient options (-p PORT, -i KEY,

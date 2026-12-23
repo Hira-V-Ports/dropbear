@@ -1,7 +1,7 @@
 # Dropbear in Hira-V
 
 Dropbear is the SSH implementation behind Hira-V's **SSH-Server.app** (an SSH server, off until configured) and
-**SSH.app** (`ssh user@host` from the Navigator shell). Hira-V's `docs/SSH.md` documents both; this file says what
+**ssh.app** (`ssh user@host` from the Navigator shell). Hira-V's `docs/SSH.md` documents both; this file says what
 the `hirav` branch is.
 
 | | |
@@ -50,7 +50,7 @@ with it:
    connection its standard input and output; as `-i` it runs upstream's session. `svr-chansession.c` replaces
    upstream's: a session channel's shell or command is Hira-V's Shell.app (`sh -c COMMAND` for exec), started by
    `session.cpp` and linked to the channel through a stdio node; a pty request makes this end edit lines.
-5. **The client** (`hirav/ssh/ssh.cpp`): SSH.app -- upstream's `dbclient` (`cli_main`), with `--keygen` and
+5. **The client** (`hirav/ssh/ssh.cpp`): ssh.app -- upstream's `dbclient` (`cli_main`), with `--keygen` and
    `--pubkey` from upstream's `dropbearkey`.
 
 The host tests (Hira-V's `emu/hosttests/ssh/`) build upstream's `dropbear`, `dbclient` and `dropbearkey` with this

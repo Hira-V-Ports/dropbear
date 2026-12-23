@@ -101,7 +101,7 @@
 #define ECDSA_PRIV_FILENAME "/config/ssh/ssh_host_ecdsa_key"
 #define ED25519_PRIV_FILENAME "/config/ssh/ssh_host_ed25519_key"
 #define DROPBEAR_DEFAULT_CLI_AUTHKEY "/config/ssh/id_ed25519"
-#define DROPBEAR_PATH_SSH_PROGRAM "/sd/apps/SSH.app"
+#define DROPBEAR_PATH_SSH_PROGRAM "/sd/apps/ssh.app"
 #define DEFAULT_PATH "/sd/apps"
 #define DEFAULT_ROOT_PATH "/sd/apps"
 
