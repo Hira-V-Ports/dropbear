@@ -2,19 +2,19 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 //
-// hirav/sshd/sshd.cpp -- SSH-Server.app: Dropbear's SSH server on Hira-V.
+// hirav/sshd/sshd.cpp -- sshd.app: Dropbear's SSH server on Hira-V.
 //
 // A system service (in /sd/system, started from system[.base].cfg's `start =`), and
 // the program each connection runs. Two ways it starts:
 //
-//   SSH-Server [--on]   the service: reads /config/SSH-Server/app.cfg (over app.base.cfg);
+//   sshd [--on]   the service: reads /config/sshd/app.cfg (over app.base.cfg);
 //                       off (the default) it does nothing unless --on. On, it makes
 //                       the host keys the first time (/config/ssh/ssh_host_*_key, from
 //                       the kernel's random numbers), then a stream-graph listener:
 //                         graph new tcp-listen ssh port=22 from=private run=THIS,-i
 //                       and ends: the listener is the kernel's from then on.
-//   SSH-Server --stop   the listener deleted (connections already in go on)
-//   SSH-Server -i       one connection, on stdin and stdout (what the listener's `run`
+//   sshd --stop   the listener deleted (connections already in go on)
+//   sshd -i       one connection, on stdin and stdout (what the listener's `run`
 //                       starts, linked to the connection: inetd's way). Dropbear's
 //                       server: public keys only, from /config/ssh/authorized_keys.
 //
@@ -74,7 +74,7 @@ int service(const Args& args) {
     char v[64];
     if (args.has(ustr("--stop"))) {
         const i32 r = u::graph_ctl(usys::GRAPH_CTL_DELETE, "ssh");
-        Line().s("SSH-Server: ").s(r < 0 ? "no listener to stop" : "the listener `ssh` deleted").out();
+        Line().s("sshd: ").s(r < 0 ? "no listener to stop" : "the listener `ssh` deleted").out();
         return r < 0 ? 1 : 0;
     }
     const bool on = cfg.get("server", v, sizeof v) && (same(v, "on") || same(v, "yes"));
@@ -89,8 +89,8 @@ int service(const Args& args) {
     u::mkdir(sys(kKeyDir));
     for (const HostKey& k : kHostKeys) {
         const int r = hirav_sshd_hostkey(k.path, k.kind);      // (posix.cpp puts /config on the system volume)
-        if (r > 0) Line().s("SSH-Server: made the ").s(k.name).s(" host key, ").s(k.path).out();
-        else if (r < 0) Line().s("SSH-Server: could not make the ").s(k.name).s(" host key").out();
+        if (r > 0) Line().s("sshd: made the ").s(k.name).s(" host key, ").s(k.path).out();
+        else if (r < 0) Line().s("sshd: could not make the ").s(k.name).s(" host key").out();
     }
     {   // authorized_keys: a file to fill in, if there is none
         char path[96];
@@ -100,7 +100,7 @@ int service(const Args& args) {
             const i32 fd = u::open(ustr(path), usys::OPEN_WRONLY | usys::OPEN_CREAT | usys::OPEN_EXCL);
             if (fd >= 0) {
                 static const char kText[] =
-                    "# authorized_keys: the public keys SSH-Server lets in, one a line, as OpenSSH writes them\n"
+                    "# authorized_keys: the public keys sshd lets in, one a line, as OpenSSH writes them\n"
                     "# (ssh-ed25519 AAAA... comment). Any user name is accepted: the key decides.\n";
                 u::write(fd, kText, sizeof kText - 1);
                 u::close(fd);
@@ -114,7 +114,7 @@ int service(const Args& args) {
     {
         u32 n = u32(self.copy_to(run, sizeof run - 4));
         run[n] = 0;
-        if (n == 0 || n + 3 >= sizeof run - 1) { Line().s("SSH-Server: my path is too long for a listener's run= (39 bytes)").out(); return 1; }
+        if (n == 0 || n + 3 >= sizeof run - 1) { Line().s("sshd: my path is too long for a listener's run= (39 bytes)").out(); return 1; }
         run[n++] = ','; run[n++] = '-'; run[n++] = 'i'; run[n] = 0;
     }
     Line l;
@@ -122,12 +122,12 @@ int service(const Args& args) {
     l.b[l.n] = 0;
     const i32 r = u::graph_ctl(usys::GRAPH_CTL_NEW, "tcp-listen", l.b);
     constexpr i32 kExists = -i32(usys::GRAPH_ERR_BASE + 2), kInUse = -i32(usys::GRAPH_ERR_BASE + 18);   // graph::Error
-    if (r == kExists) { Line().s("SSH-Server: the listener `ssh` is there already").out(); return 0; }
+    if (r == kExists) { Line().s("sshd: the listener `ssh` is there already").out(); return 0; }
     if (r < 0) {
-        Line().s("SSH-Server: no listener on port ").d(port).s(r == kInUse ? ": the port is taken" : "").s(" (error ").d(r).s(")").out();
+        Line().s("sshd: no listener on port ").d(port).s(r == kInUse ? ": the port is taken" : "").s(" (error ").d(r).s(")").out();
         return 1;
     }
-    Line().s("SSH-Server: listening on port ").d(port).s(", from ").s(from).s("; keys from /config/ssh/authorized_keys").out();
+    Line().s("sshd: listening on port ").d(port).s(", from ").s(from).s("; keys from /config/ssh/authorized_keys").out();
     return 0;
 }
 
@@ -138,7 +138,7 @@ int session(const Args& args) {
     if (cfg.get("log", v, sizeof v) && v[0]) {
         char path[128];
         const bool rel = v[0] != '/';
-        if (rel || !strncmp(v, "/config/", 8)) sys_path(path, sizeof path, rel ? "/config/SSH-Server/" : v);
+        if (rel || !strncmp(v, "/config/", 8)) sys_path(path, sizeof path, rel ? "/config/sshd/" : v);
         else { strncpy(path, v, sizeof path - 1); path[sizeof path - 1] = 0; }
         if (rel) strncat(path, v, sizeof path - ::strlen(path) - 1);
         g_log_fd = u::open(ustr(path), usys::OPEN_WRONLY | usys::OPEN_CREAT | usys::OPEN_APPEND);

@@ -26,7 +26,7 @@ int hirav_sshd_session(int argc, char **argv) {
 	_dropbear_log = svr_dropbear_log;
 	if (argc < 1) dropbear_exit("Bad argc");
 	svr_getopts(argc, argv);
-	if (!svr_opts.inetdmode) dropbear_exit("SSH-Server runs a session with -i only");
+	if (!svr_opts.inetdmode) dropbear_exit("sshd runs a session with -i only");
 #ifndef DISABLE_SYSLOG
 	if (opts.usingsyslog) startsyslog(PROGNAME);
 #endif
