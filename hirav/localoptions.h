@@ -47,7 +47,9 @@
 #define DROPBEAR_CLI_PROXYCMD 0
 #define DROPBEAR_CLI_NETCAT 0
 #define DROPBEAR_USER_ALGO_LIST 0
+#ifndef DROPBEAR_SFTPSERVER       /* Hira-V serves SFTP itself (hirav/sshd/sftp.cpp); the host test's dropbear runs lib/sftp's server */
 #define DROPBEAR_SFTPSERVER 0
+#endif
 #define DROPBEAR_SVR_PASSWORD_AUTH 0
 #define DROPBEAR_SVR_PAM_AUTH 0
 #define DROPBEAR_CLI_PASSWORD_AUTH 1     /* and keyboard-interactive with it (sysoptions.h) */

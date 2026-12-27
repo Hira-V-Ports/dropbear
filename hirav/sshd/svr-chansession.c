@@ -11,7 +11,8 @@
  *   shell          Shell.app
  *   exec           `sh -c COMMAND` (Shell.app's)
  *   signal         INT, TERM, KILL, QUIT, HUP: `control`'s "interrupt"
- *   subsystem      refused (no sftp yet)
+ *   subsystem      sftp: the SFTP server in this process (sftp.cpp, hv_sftp.h), if app.cfg's sftp is on;
+ *                  any other refused
  *   env, x11-req, auth-agent-req: refused
  *
  * authorized_keys options are kept as upstream keeps them: command= forces the
@@ -28,10 +29,12 @@
 #include "runopts.h"
 #include "auth.h"
 #include "hv_session.h"
+#include "hv_sftp.h"
 
 struct hv_chansess {
 	struct ChanSess cs;          /* upstream's, for svr_pubkey_set_forced_command */
 	struct hv_session *hv;
+	struct hv_sftp *sftp;          /* a `subsystem sftp` instead of a program */
 	int started, pty;
 	unsigned cols, rows;
 };
@@ -81,7 +84,7 @@ static int sesscheckclose(struct Channel *channel) {
 	struct hv_chansess *s = channel->typedata;
 	int code = 0;
 	if (!s->started) return 1;
-	if (s->cs.exit.exitpid == -1 && hv_session_ended(s->hv, &code)) {
+	if (s->cs.exit.exitpid == -1 && (s->sftp ? hv_sftp_ended(s->sftp, &code) : hv_session_ended(s->hv, &code))) {
 		s->cs.exit.exitpid = 1;
 		s->cs.exit.exitstatus = code;
 		s->cs.exit.exitsignal = -1;
@@ -169,6 +172,36 @@ static int sessioncommand(struct Channel *channel, struct hv_chansess *s, int is
 	return DROPBEAR_SUCCESS;
 }
 
+/* `subsystem sftp`: the engine started in this process (no program, no pty). A forced command (authorized_keys'
+   command=, the server's own) refuses it, as it refuses a client's command. */
+static int sessionsubsystem(struct Channel *channel, struct hv_chansess *s) {
+	unsigned int len;
+	int fds[3];
+	char *name;
+	int ok;
+	if (s->started) return DROPBEAR_FAILURE;
+	name = buf_getstring(ses.payload, &len);
+	ok = len == 4 && !strcmp(name, "sftp");
+	m_free(name);
+	if (!ok || svr_opts.forced_command || svr_pubkey_has_forced_command()) return DROPBEAR_FAILURE;
+	s->sftp = hv_sftp_start(fds);
+	if (!s->sftp) {
+		dropbear_log(LOG_WARNING, "SFTP not started (sftp = off in app.cfg, or no memory)");
+		return DROPBEAR_FAILURE;
+	}
+	s->started = 1;
+	s->cs.pid = 1;
+	channel->writefd = fds[0];
+	channel->readfd = fds[1];
+	channel->errfd = -1;
+	channel->bidir_fd = 0;
+	ses.maxfd = MAX(ses.maxfd, channel->writefd);
+	ses.maxfd = MAX(ses.maxfd, channel->readfd);
+	channel->prio = DROPBEAR_PRIO_NORMAL;
+	update_channel_prio();
+	return DROPBEAR_SUCCESS;
+}
+
 static void chansessionrequest(struct Channel *channel) {
 	unsigned int typelen;
 	char *type = buf_getstring(ses.payload, &typelen);
@@ -182,7 +215,8 @@ static void chansessionrequest(struct Channel *channel) {
 		else if (strcmp(type, "pty-req") == 0) ret = sessionpty(s);
 		else if (strcmp(type, "exec") == 0) ret = sessioncommand(channel, s, 1);
 		else if (strcmp(type, "signal") == 0) ret = sessionsignal(s);
-		/* subsystem (sftp), env, x11-req, auth-agent-req@openssh.com: not here */
+		else if (strcmp(type, "subsystem") == 0) ret = sessionsubsystem(channel, s);
+		/* env, x11-req, auth-agent-req@openssh.com: not here */
 	}
 	if (wantreply) {
 		if (ret == DROPBEAR_SUCCESS) send_msg_channel_success(channel);
@@ -208,6 +242,7 @@ static void cleanupchansess(const struct Channel *channel) {
 	struct hv_chansess *s = channel->typedata;
 	if (s == NULL) return;
 	hv_session_free(s->hv);                                 /* the program ended if it still runs */
+	hv_sftp_free(s->sftp);
 	m_free(s->cs.cmd);
 	m_free(s->cs.term);
 	m_free(s->cs.original_command);

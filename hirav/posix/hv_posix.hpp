@@ -48,6 +48,9 @@ void set_log(void (*fn)(const char*, uint32_t));
 // Dropbear refuses it whatever its key (sshd.cpp: app.cfg's `user` alone, the refusal said on the console). With no
 // rule (the client) any name is the one user.
 void set_users(bool (*who)(const char* name));
+// What an open("/dev/tty") gets (Dropbear's yes/no question about a new host key): fn's descriptor object, or the
+// usual refusal when fn is null or returns null. ssh.app --relay answers it through its parent (sftp.app, scp.app).
+void set_tty(Fd* (*fn)());
 
 // Milliseconds since some moment (a monotonic clock).
 uint64_t now_ms();

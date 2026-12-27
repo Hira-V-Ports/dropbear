@@ -145,6 +145,7 @@ Ring* g_stdin = nullptr;
 bool g_duplex = false;
 void (*g_log)(const char*, u32) = nullptr;              // where syslog() and (duplex) stderr go: hv::set_log
 bool (*g_users)(const char*) = nullptr;                // the server's user rule (hv::set_users); none: any name
+hv::Fd* (*g_tty)() = nullptr;                           // open("/dev/tty"): hv::set_tty
 
 void log_bytes(const char* p, u32 n) {
     if (g_log) g_log(p, n);
@@ -328,6 +329,7 @@ void stdio_start(bool duplex) {
 
 void set_log(void (*fn)(const char*, uint32_t)) { g_log = fn; }
 void set_users(bool (*who)(const char*)) { g_users = who; }
+void set_tty(Fd* (*fn)()) { g_tty = fn; }
 
 uint64_t now_ms() {
     const u::Clock c = u::clock();
@@ -412,6 +414,7 @@ int select(int n, fd_set* rs, fd_set* ws, fd_set* es, struct timeval* tv) {
 // ---- files -------------------------------------------------------------------------------------------------------------
 
 int open(const char* path, int flags, ...) {
+    if (g_tty && !strcmp(path, "/dev/tty")) { if (hv::Fd* t = g_tty()) return hv::install(t); }
     u32 f = 0;
     switch (flags & O_ACCMODE) { case O_WRONLY: f = usys::OPEN_WRONLY; break; case O_RDWR: f = usys::OPEN_RDWR; break; default: f = usys::OPEN_RDONLY; }
     if (flags & O_CREAT) f |= usys::OPEN_CREAT;

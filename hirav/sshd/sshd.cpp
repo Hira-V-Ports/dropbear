@@ -29,12 +29,14 @@
 // Each session channel's shell is Shell.app, linked to a stream-graph node of this
 // process's own (session.cpp). Logging: `log = FILE` in app.cfg appends each line there;
 // without it a connection logs nothing (its stdout and stderr are the connection's).
+// `subsystem sftp` is served in the session's own process (sftp.cpp) unless app.cfg says sftp = off.
 #include "libu.hpp"
 #include "ucfg.hpp"
 #include "firstboot.hpp"
 
 extern char g_shell[128];                                       // session.cpp: the shell a session starts
 #include "../posix/hv_posix.hpp"
+#include "hv_sftp.h"
 extern "C" {
 #include <string.h>
 }
@@ -199,6 +201,7 @@ int session(const Args& args) {
         if (rel) strncat(path, v, sizeof path - ::strlen(path) - 1);
         g_log_fd = u::open(ustr(path), usys::OPEN_WRONLY | usys::OPEN_CREAT | usys::OPEN_APPEND);
     }
+    if (cfg.get("sftp", v, sizeof v) && (sshd::same(v, "off") || sshd::same(v, "no"))) hv_sftp_enabled = 0;
     if (cfg.get("shell", v, sizeof v) && v[0]) { strncpy(g_shell, v, sizeof g_shell - 1); g_shell[sizeof g_shell - 1] = 0; }
     if (cfg.get("user", v, sizeof v) && v[0]) { strncpy(g_user, v, sizeof g_user - 1); g_user[sizeof g_user - 1] = 0; }
     hv::set_log(&log_to_file);
