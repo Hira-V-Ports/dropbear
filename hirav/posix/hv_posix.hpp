@@ -44,6 +44,11 @@ void stdio_start(bool duplex);
 // in duplex mode (stderr there is linked to the connection too, and a stray byte would break the protocol).
 void set_log(void (*fn)(const char*, uint32_t));
 
+// The server's user rule: who(name) says whether a user of that name exists -- getpwnam() is null for any other, and
+// Dropbear refuses it whatever its key (sshd.cpp: app.cfg's `user` alone, the refusal said on the console). With no
+// rule (the client) any name is the one user.
+void set_users(bool (*who)(const char* name));
+
 // Milliseconds since some moment (a monotonic clock).
 uint64_t now_ms();
 

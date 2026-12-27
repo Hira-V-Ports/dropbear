@@ -13,8 +13,8 @@
 //   files         paths as Hira-V's, /config the system volume's (/sd/config on
 //                 the Tang); the client's ~/.ssh is /config/ssh (HOME is /config).
 //                 Every file is the one user's: mode 0600 (0700 a folder), owner 0.
-//   users         none: getpwnam() answers for any name, its home /config/ssh, its
-//                 shell Shell.app (sshd: public keys decide who comes in).
+//   users         one, hira-v: its home /config/ssh, its shell Shell.app. The server's
+//                 sessions accept that name alone (set_users); the client's default.
 //   processes     no fork or exec: the glue starts programs (u::spawn).
 //   time          the uptime clock (monotonic) and the time of day (u::time_get).
 //   sockets       TCP over IPv4, the client's connect(); getaddrinfo by u::resolve.
@@ -144,6 +144,7 @@ struct Ring {
 Ring* g_stdin = nullptr;
 bool g_duplex = false;
 void (*g_log)(const char*, u32) = nullptr;              // where syslog() and (duplex) stderr go: hv::set_log
+bool (*g_users)(const char*) = nullptr;                // the server's user rule (hv::set_users); none: any name
 
 void log_bytes(const char* p, u32 n) {
     if (g_log) g_log(p, n);
@@ -183,8 +184,44 @@ public:
         return r < 0 ? set_errno(errno_of(r)) : long(n);
     }
     bool readable() override { return which_ != 0 || !g_stdin || g_stdin->used() || g_stdin->end; }
+    bool peer(uint32_t& ip, uint16_t& port) override { return stdin_peer(ip, port); }
 private:
     int which_;
+    // The far end of the connection stdin is linked to (a tcp-listen's run= program: sshd -i): the `tcp` node at the
+    // other end of the link (STDIO_PEER), its `peer` setting "A.B.C.D:P" (graph_describe). Asked once.
+    static bool stdin_peer(uint32_t& ip, uint16_t& port) {
+        static int state = 0;                                 // 0 not asked; 1 known; -1 none
+        static uint32_t s_ip = 0;
+        static uint16_t s_port = 0;
+        if (!state) {
+            state = -1;
+            char pin[52] = {};
+            const i32 n = u::stdio_ctl(usys::STDIO_PEER, 0, uintptr_t(pin));
+            if (n > 0) {
+                pin[n < 48 ? n : 48] = 0;
+                if (char* dot = strchr(pin, '.')) *dot = 0;
+                usys::GraphParam* ps = new usys::GraphParam[4];
+                const i32 k = ps ? u::graph_describe(pin, ps, 4) : -1;
+                for (i32 i = 0; i < k && i < 4 && state < 0; ++i) {
+                    if (strcmp(ps[i].key, "peer")) continue;
+                    u32 v = 0, part = 0, dots = 0, p = 0;
+                    const char* c = ps[i].value;
+                    for (; *c && *c != ':'; ++c) {
+                        if (*c == '.') { v = v << 8 | part; part = 0; ++dots; }
+                        else if (*c >= '0' && *c <= '9') part = part * 10 + u32(*c - '0');
+                        else break;
+                    }
+                    if (*c == ':' && dots == 3) {
+                        for (++c; *c >= '0' && *c <= '9'; ++c) p = p * 10 + u32(*c - '0');
+                        s_ip = v << 8 | part; s_port = uint16_t(p); state = 1;
+                    }
+                }
+                delete[] ps;
+            }
+        }
+        ip = s_ip; port = s_port;
+        return state > 0;
+    }
 };
 
 // One end of an in-memory pipe (Dropbear's signal pipe: written and read by the same thread).
@@ -290,6 +327,7 @@ void stdio_start(bool duplex) {
 }
 
 void set_log(void (*fn)(const char*, uint32_t)) { g_log = fn; }
+void set_users(bool (*who)(const char*)) { g_users = who; }
 
 uint64_t now_ms() {
     const u::Clock c = u::clock();
@@ -448,13 +486,16 @@ DIR* opendir(const char*) { set_errno(ENOSYS); return nullptr; }
 struct dirent* readdir(DIR*) { return nullptr; }
 int closedir(DIR*) { return 0; }
 
-// ---- users: there are none -------------------------------------------------------------------------------------------
+// ---- users: one ------------------------------------------------------------------------------------------------------
+// The system's one user, hira-v: getpwuid's (the client's default user name, a key's comment). The server's sessions
+// set a rule (hv::set_users, sshd.cpp: app.cfg's `user` alone): getpwnam() of any other name is null -- Dropbear's
+// "nonexistent user", refused whatever the key. With no rule (the client) getpwnam() answers for any name.
 
 static struct passwd g_pw;
 static char g_pw_name[64];
-static char kHome[] = "/config/ssh", kShell[] = "/sd/apps/Shell.app", kEmpty[] = "";
+static char kHome[] = "/config/ssh", kShell[] = "/sd/apps/Shell.app", kEmpty[] = "", kUser[] = "hira-v";
 static struct passwd* the_user(const char* name) {
-    strncpy(g_pw_name, name ? name : "hirav", sizeof g_pw_name - 1);
+    strncpy(g_pw_name, name ? name : kUser, sizeof g_pw_name - 1);
     memset(&g_pw, 0, sizeof g_pw);
     g_pw.pw_name = g_pw_name;
     g_pw.pw_passwd = kEmpty;
@@ -462,8 +503,11 @@ static struct passwd* the_user(const char* name) {
     g_pw.pw_shell = kShell;
     return &g_pw;
 }
-struct passwd* getpwnam(const char* name) { return the_user(name); }
-struct passwd* getpwuid(uid_t) { return the_user("hirav"); }
+struct passwd* getpwnam(const char* name) {
+    if (g_users && !g_users(name)) { set_errno(ENOENT); return nullptr; }
+    return the_user(name);
+}
+struct passwd* getpwuid(uid_t) { return the_user(kUser); }
 static int g_shell_at = 0;
 char* getusershell(void) { return g_shell_at++ == 0 ? kShell : nullptr; }
 void setusershell(void) { g_shell_at = 0; }

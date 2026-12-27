@@ -75,7 +75,10 @@ void control(const char* m) {
     if (g_ctl >= 0) u::write(g_ctl, m, u32(::strlen(m)));
 }
 
+// (/config/... is the system volume's: /sd/config/... on the Tang, as posix.cpp's stat() has it)
 bool exists(const char* p) {
+    char b[160];
+    if (!strncmp(p, "/config/", 8) && u::sys_path(b, sizeof b, p)) p = b;
     usys::Stat st{};
     return u::stat(ustr(p), &st) >= 0;
 }
@@ -103,6 +106,10 @@ int keys(const Args& args, bool make) {
     Line l; l.s("/config/ssh/id_").s(type); l.b[l.n] = 0;
     memcpy(path, l.b, l.n + 1);
     mkdir("/config/ssh", 0700);
+    if (make && exists(path)) {                               // sshd.app makes id_ed25519 at the first boot
+        Line().s("ssh: ").s(path).s(" is there already (never made again); its public half, for a far end's authorized_keys:").out();
+        make = false;
+    }
     char* argv[8];
     int argc = 0;
     argv[argc++] = a0;
