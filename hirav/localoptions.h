@@ -103,14 +103,17 @@
 
 #define DROPBEAR_CLI_COMPRESSION 0
 
-/* where things are: Hira-V's /config/ssh (the client's ~/.ssh is /config/ssh too: hirav/posix) */
+/* where things are: Hira-V's /config/ssh, the system's config folder as SYS_DIR names it (the client's ~/.ssh is
+ * /config/ssh too: hirav/posix/hv_config.hpp) */
 #define DSS_PRIV_FILENAME "/config/ssh/ssh_host_dss_key"
 #define RSA_PRIV_FILENAME "/config/ssh/ssh_host_rsa_key"
 #define ECDSA_PRIV_FILENAME "/config/ssh/ssh_host_ecdsa_key"
 #define ED25519_PRIV_FILENAME "/config/ssh/ssh_host_ed25519_key"
 #define DROPBEAR_DEFAULT_CLI_AUTHKEY "/config/ssh/id_ed25519"
-#define DROPBEAR_PATH_SSH_PROGRAM "/sd/apps/ssh.app"
-#define DEFAULT_PATH "/sd/apps"
-#define DEFAULT_ROOT_PATH "/sd/apps"
+/* Programs: SYS_DIR's order of them (DIR_APPS), /net first, as Hira-V finds a program by name. Neither is used by
+ * this build -- its svr-chansession.c sets no PATH, and scp is apps/SFTP's scp.app -- but upstream's files read them. */
+#define DROPBEAR_PATH_SSH_PROGRAM "ssh.app"
+#define DEFAULT_PATH "/net/apps:/local/disks/sys/apps"
+#define DEFAULT_ROOT_PATH "/net/apps:/local/disks/sys/apps"
 
 #endif /* HIRAV_DROPBEAR_LOCALOPTIONS_H */

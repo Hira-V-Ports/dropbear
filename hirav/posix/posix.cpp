@@ -10,8 +10,8 @@
 //                 (u::tcp_connect, the client's), and whatever the glue adds (a
 //                 shell's pipes). select() asks each whether it is ready, napping
 //                 a millisecond or a few between looks.
-//   files         paths as Hira-V's, /config the system volume's (/sd/config on
-//                 the Tang); the client's ~/.ssh is /config/ssh (HOME is /config).
+//   files         paths as Hira-V's, /config the system's config folder (hv_config.hpp:
+//                 SYS_DIR's); the client's ~/.ssh is /config/ssh (HOME is /config).
 //                 Every file is the one user's: mode 0600 (0700 a folder), owner 0.
 //   users         one, hira-v: its home /config/ssh, its shell Shell.app. The server's
 //                 sessions accept that name alone (set_users); the client's default.
@@ -20,6 +20,7 @@
 //   sockets       TCP over IPv4, the client's connect(); getaddrinfo by u::resolve.
 #include "libu.hpp"
 #include "hv_posix.hpp"
+#include "hv_config.hpp"
 extern "C" {
 #include <errno.h>
 #include <fcntl.h>
@@ -76,19 +77,21 @@ int errno_of(i32 r) {
     }
 }
 
-// Paths: /config/... is the system volume's (u::sysvol: /sd/config/... on the Tang), as ucfg has it; the client's
-// ~/.ssh (HOME is /config) is /config/ssh. Any other path is Hira-V's as it is.
+// Paths: /config/... is the system's config folder (hv_config.hpp: SYS_DIR's, /local/disks/sys/config/... today);
+// the client's ~/.ssh (HOME is /config) is /config/ssh. Any other path is Hira-V's as it is. A path that names no
+// folder (no config folder at all; too long) is empty, which names nothing. The answer lives in one of four buffers
+// in turn, so two at once (rename, copy) are both good.
 ustr hv_path(const char* p) {
     if (strncmp(p, "/config", 7) || (p[7] != 0 && p[7] != '/')) return ustr(p);
-    char v[16];
-    u::sysvol(v);
+    static char buf[4][u::kDirPath];
+    static u32 next = 0;
+    char* out = buf[next++ & 3];
+    char in[u::kDirPath];
     const char* rest = p + 7;
     const bool dotssh = !strncmp(rest, "/.ssh", 5) && (rest[5] == 0 || rest[5] == '/');
-    Line l;
-    l.s(v).s("/config");
-    if (dotssh) { l.s("/ssh"); rest += 5; }
-    l.s(rest);
-    return ustr(l.b, l.n);
+    if (dotssh) { if (snprintf(in, sizeof in, "/config/ssh%s", rest + 5) >= int(sizeof in)) in[0] = 0; p = in; }
+    if (!hv::config_path(p, out, u::kDirPath)) out[0] = 0;
+    return ustr(out);
 }
 
 // ---- descriptors -----------------------------------------------------------------------------------------------------
@@ -496,14 +499,21 @@ int closedir(DIR*) { return 0; }
 
 static struct passwd g_pw;
 static char g_pw_name[64];
-static char kHome[] = "/config/ssh", kShell[] = "/sd/apps/Shell.app", kEmpty[] = "", kUser[] = "hira-v";
+// Its shell: Shell.app, the first in SYS_DIR's order of programs (DIR_APPS: /net/apps/, then the system's), found once;
+// only a name for Dropbear to compare (svr-auth.c), the session starts its own (sshd/session.cpp).
+static char kHome[] = "/config/ssh", kEmpty[] = "", kUser[] = "hira-v";
+static char* shell() {
+    static char sh[u::kDirPath];
+    if (!sh[0] && !u::find(usys::DIR_APPS, 0, "Shell.app", sh, sizeof sh)) strcpy(sh, "Shell.app");
+    return sh;
+}
 static struct passwd* the_user(const char* name) {
     strncpy(g_pw_name, name ? name : kUser, sizeof g_pw_name - 1);
     memset(&g_pw, 0, sizeof g_pw);
     g_pw.pw_name = g_pw_name;
     g_pw.pw_passwd = kEmpty;
     g_pw.pw_dir = kHome;
-    g_pw.pw_shell = kShell;
+    g_pw.pw_shell = shell();
     return &g_pw;
 }
 struct passwd* getpwnam(const char* name) {
@@ -512,7 +522,7 @@ struct passwd* getpwnam(const char* name) {
 }
 struct passwd* getpwuid(uid_t) { return the_user(kUser); }
 static int g_shell_at = 0;
-char* getusershell(void) { return g_shell_at++ == 0 ? kShell : nullptr; }
+char* getusershell(void) { return g_shell_at++ == 0 ? shell() : nullptr; }
 void setusershell(void) { g_shell_at = 0; }
 void endusershell(void) { g_shell_at = 0; }
 uid_t getuid(void) { return 0; }

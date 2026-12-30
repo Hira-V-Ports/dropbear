@@ -4,7 +4,7 @@
 //
 // hirav/sshd/sshd.cpp -- sshd.app: Dropbear's SSH server on Hira-V (SSH-Server.app until 2026-12).
 //
-// A system service (in /sd/system, started from system[.base].cfg's `start =`), and
+// A system service (in /local/disks/sys/system, started from system[.base].cfg's `start =`), and
 // the program each connection runs. Two ways it starts:
 //
 //   sshd [--on]   the service. At EVERY start, before it looks at `server` (firstboot.hpp):
@@ -194,9 +194,9 @@ int session(const Args& args) {
     const ucfg::Cfg cfg = ucfg::load_cfg(args);
     char v[96];
     if (cfg.get("log", v, sizeof v) && v[0]) {
-        char path[128];
+        char path[u::kDirPath];
         const bool rel = v[0] != '/';
-        if (rel || !strncmp(v, "/config/", 8)) sys_path(path, sizeof path, rel ? "/config/sshd/" : v);
+        if (rel || !strncmp(v, "/config/", 8)) hv::config_path(rel ? "/config/sshd/" : v, path, sizeof path);
         else { strncpy(path, v, sizeof path - 1); path[sizeof path - 1] = 0; }
         if (rel) strncat(path, v, sizeof path - ::strlen(path) - 1);
         g_log_fd = u::open(ustr(path), usys::OPEN_WRONLY | usys::OPEN_CREAT | usys::OPEN_APPEND);
@@ -214,9 +214,9 @@ int session(const Args& args) {
     int argc = 0;
     argv[argc++] = a0; argv[argc++] = ai; argv[argc++] = as;
     for (char* k : { k0, k1, k2 }) {
-        char p[96];
+        char p[u::kDirPath];
         usys::Stat st{};
-        if (sys_path(p, sizeof p, k) && u::stat(ustr(p), &st) == 0) { argv[argc++] = ar; argv[argc++] = k; }
+        if (hv::config_path(k, p, sizeof p) && u::stat(ustr(p), &st) == 0) { argv[argc++] = ar; argv[argc++] = k; }
     }
     argv[argc++] = aD; argv[argc++] = dir;
     argv[argc] = nullptr;

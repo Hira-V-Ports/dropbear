@@ -30,6 +30,7 @@
 #include "libu.hpp"
 #include "stdio.hpp"
 #include "../posix/hv_posix.hpp"
+#include "../posix/hv_config.hpp"
 extern "C" {
 #include <string.h>
 }
@@ -132,10 +133,10 @@ private:
 };
 hv::Fd* relay_tty() { return new RelayTty(); }
 
-// (/config/... is the system volume's: /sd/config/... on the Tang, as posix.cpp's stat() has it)
+// (/config/... is the system's config folder: hv_config.hpp, as posix.cpp's stat() has it)
 bool exists(const char* p) {
-    char b[160];
-    if (!strncmp(p, "/config/", 8) && u::sys_path(b, sizeof b, p)) p = b;
+    char b[u::kDirPath];
+    if (hv::config_path(p, b, sizeof b)) p = b;
     usys::Stat st{};
     return u::stat(ustr(p), &st) >= 0;
 }

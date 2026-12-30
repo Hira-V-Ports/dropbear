@@ -23,6 +23,7 @@
 //   user_ok()   the one user name a session accepts (app.cfg's `user`, hira-v as it ships).
 #pragma once
 #include "libu.hpp"
+#include "posix/hv_config.hpp"
 
 namespace sshd {
 
@@ -37,13 +38,14 @@ inline constexpr const char* kUser   = "hira-v";             // the user name, w
 inline u32 len(const char* s) { u32 n = 0; while (s[n]) ++n; return n; }
 inline bool same(const char* a, const char* b) { while (*a && *a == *b) { ++a; ++b; } return *a == *b; }
 
-// a + b + c, on the system's volume (u::sys_path: "/config/x" -> "/sd/config/x"); false if it does not fit
+// a + b + c ("/config/..."), in the system's config folder (hv::config_path: SYS_DIR's, "/config/x" ->
+// "/local/disks/sys/config/x" today); false if there is none or it does not fit
 inline bool at(char* out, u32 cap, const char* a, const char* b = "", const char* c = "") {
-    char rel[160];
+    char p[160];
     u32 k = 0;
-    for (const char* s : { a, b, c }) for (; *s; ++s) { if (k + 1 >= sizeof rel) return false; rel[k++] = *s; }
-    rel[k] = 0;
-    return u::sys_path(out, cap, rel);
+    for (const char* s : { a, b, c }) for (; *s; ++s) { if (k + 1 >= sizeof p) return false; p[k++] = *s; }
+    p[k] = 0;
+    return hv::config_path(p, out, cap);
 }
 inline bool exists(const char* path) { usys::Stat st{}; return u::stat(u::ustr(path), &st) == 0; }
 
